@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Streamlit / entornos
+.streamlit/secrets.toml
+.env
+.env.*
+
+# Replit
+.replit.user
+.config/
+.cache/
+
+# Registros y temporales
+*.log
+*.tmp
+*.bak
+
+# Entornos de desarrollo
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

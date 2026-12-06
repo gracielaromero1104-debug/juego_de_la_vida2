@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tablero · Juego de la Vida</title>
+  <style>
+    :root {
+      --board-from: #071c15;
+      --board-to: #030f0b;
+      --grid-color: #17362c;
+      --cell-birth: #d7ffef;
+      --cell-mature: #2de0a5;
+      --accent: #60f0c0;
+      --border: #1e3d33;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    body {
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+
+    .board-frame {
+      position: relative;
+      width: 100%;
+      isolation: isolate;
+    }
+
+    #board {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 17px;
+      cursor: crosshair;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      box-shadow:
+        inset 0 0 0 1px var(--border),
+        inset 0 1px 0 rgba(255, 255, 255, 0.035);
+      transition: box-shadow 180ms ease;
+    }
+
+    .board-frame:hover #board {
+      box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, var(--border)),
+        inset 0 1px 0 rgba(255, 255, 255, 0.045);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #board { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="board-frame" id="frame">
+    <canvas
+      id="board"
+      role="img"
+      aria-label="Tablero editable del Juego de la Vida. Haz clic o arrastra para dibujar células vivas."
+    ></canvas>
+    <p class="sr-only" id="instructions">
+      Usa el ratón o el dedo para activar y desactivar células. Al arrastrar se
+      pinta de forma continua. Los botones de la aplicación controlan la
+      simulación.
+    </p>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("board");
+      const frame = document.getElementById("frame");
+      const ctx = canvas.getContext("2d");
+
+      const MAX_WIDTH = 720;
+      const MAX_AGE = 7;
+      const DEFAULT_SPEED = 8;
+      const DEFAULT_PALETTE = {
+        boardFrom: "#071c15",
+        boardTo: "#030f0b",
+        grid: "#17362c",
+        cellBirth: "#d7ffef",
+        cellMature: "#2de0a5",
+        accent: "#60f0c0",
+        border: "#1e3d33",
+      };
+
+      const state = {
+        rows: 0,
+        cols: 0,
+        board: [],
+        ages: [],
+        generation: -1,
+        running: false,
+        speed: DEFAULT_SPEED,
+        style: "rounded",
+        palette: { ...DEFAULT_PALETTE },
+        hover: null,
+        drawing: false,
+        paintAlive: true,
+        lastCell: null,
+        dirty: false,
+        width: 0,
+        height: 0,
+        cellWidth: 0,
+        cellHeight: 0,
+        tickTimer: null,
+        needsDraw: true,
+        eventSequence: 0,
+        rttEstimate: 240,
+        pendingTick: false,
+        lastTickSentAt: 0,
+        stepCarry: 0,
+      };
+
+      /* ---------------------------------------------------------------
+       * Protocolo de componentes personalizados de Streamlit
+       * --------------------------------------------------------------- */
+
+      function sendToStreamlit(type, data) {
+        window.parent.postMessage(
+          Object.assign(
+            { isStreamlitMessage: true, apiVersion: 1, type },
+            data
+          ),
+          "*"
+        );
+      }
+
+      const streamlit = {
+        setReady: () => {
+          sendToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+        },
+        setHeight: (height) => {
+          sendToStreamlit("streamlit:setFrameHeight", {
+            height: Math.ceil(height),
+          });
+        },
+        setValue: (value) => {
+          sendToStreamlit("streamlit:setComponentValue", {
+            value,
+            dataType: "json",
+          });
+        },
+      };
+
+      function nextNonce() {
+        state.eventSequence += 1;
+        return `${Date.now().toString(36)}-${state.eventSequence.toString(36)}`;
+      }
+
+      function emit(payload) {
+        streamlit.setValue({
+          nonce: nextNonce(),
+          ...payload,
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Utilidades de color y dibujo
+       * --------------------------------------------------------------- */
+
+      function clamp(value, low, high) {
+        return Math.min(high, Math.max(low, value));
+      }
+
+      function hexToRgb(hex) {
+        const clean = String(hex || "").replace("#", "").trim();
+        const expanded =
+          clean.length === 3
+            ? clean.split("").map((char) => char + char).join("")
+            : clean;
+        const match = /^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(
+          expanded.slice(0, 6)
+        );
+        if (!match) return { r: 96, g: 240, b: 192 };
+        return {
+          r: parseInt(match[1], 16),
+          g: parseInt(match[2], 16),
+          b: parseInt(match[3], 16),
+        };
+      }
+
+      function rgba(hex, alpha) {
+        const { r, g, b } = hexToRgb(hex);
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      function mixColor(from, to, amount) {
+        const a = hexToRgb(from);
+        const b = hexToRgb(to);
+        const t = clamp(amount, 0, 1);
+        const channel = (x, y) => Math.round(x + (y - x) * t);
+        return `rgb(${channel(a.r, b.r)}, ${channel(a.g, b.g)}, ${channel(a.b, b.b)})`;
+      }
+
+      function roundedRectPath(x, y, width, height, radius) {
+        const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(x, y, width, height, r);
+          return;
+        }
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + width, y, x + width, y + height, r);
+        ctx.arcTo(x + width, y + height, x, y + height, r);
+        ctx.arcTo(x, y + height, x, y, r);
+        ctx.arcTo(x, y, x + width, y, r);
+        ctx.closePath();
+      }
+
+      function drawCellShape(x, y, width, height, radius, style) {
+        if (style === "dots") {
+          ctx.beginPath();
+          const radiusDot = Math.min(width, height) / 2;
+          ctx.arc(x + width / 2, y + height / 2, radiusDot, 0, Math.PI * 2);
+          ctx.closePath();
+          return;
+        }
+        roundedRectPath(x, y, width, height, radius);
+      }
+
+      /* ---------------------------------------------------------------
+       * Estado de la cuadrícula y sincronización con Streamlit
+       * --------------------------------------------------------------- */
+
+      function normalizeGrid(raw) {
+        if (!Array.isArray(raw) || raw.length === 0) return null;
+        const rows = raw.length;
+        const cols = Array.isArray(raw[0]) ? raw[0].length : 0;
+        if (cols === 0 || rows * cols > 25000) return null;
+
+        const grid = [];
+        for (let row = 0; row < rows; row += 1) {
+          if (!Array.isArray(raw[row]) || raw[row].length !== cols) return null;
+          grid.push(raw[row].map((value) => (value ? 1 : 0)));
+        }
+        return grid;
+      }
+
+      function adoptBoard(incoming, generation) {
+        const dimensionsChanged =
+          incoming.length !== state.rows ||
+          incoming[0].length !== state.cols;
+        const previousBoard = state.board;
+        const previousAges = state.ages;
+        const previousGeneration = state.generation;
+        const reset =
+          dimensionsChanged ||
+          generation < previousGeneration ||
+          previousGeneration < 0;
+        const evolved =
+          !reset &&
+          !dimensionsChanged &&
+          generation > previousGeneration;
+
+        const nextAges = incoming.map((line, row) =>
+          line.map((alive, col) => {
+            if (!alive) return 0;
+            if (reset) return 0;
+            const wasAlive = previousBoard[row]?.[col] === 1;
+            if (!wasAlive) return 0;
+            const previousAge = previousAges[row]?.[col] || 0;
+            return evolved ? Math.min(MAX_AGE, previousAge + 1) : previousAge;
+          })
+        );
+
+        state.board = incoming;
+        state.ages = nextAges;
+        state.rows = incoming.length;
+        state.cols = incoming[0].length;
+        state.generation = generation;
+      }
+
+      function clearTickTimer() {
+        if (state.tickTimer !== null) {
+          window.clearTimeout(state.tickTimer);
+          state.tickTimer = null;
+        }
+      }
+
+      function scheduleTick() {
+        clearTickTimer();
+        if (!state.running || state.drawing) return;
+
+        // El reloj vive en el navegador, pero cada generación se calcula en
+        // Python. Para que "gen/s" sea real incluso cuando el ida y vuelta con
+        // Streamlit supera el periodo elegido, se agrupan varias generaciones
+        // por tick cuando hace falta.
+        const period = 1000 / state.speed;
+        const wait = Math.max(0, period - state.rttEstimate);
+        const effectiveWave = wait + state.rttEstimate;
+
+        // El acumulador conserva la parte fraccionaria para que la velocidad
+        // media sea exacta aunque cada tick avance un número entero de pasos.
+        const idealSteps = effectiveWave / period + state.stepCarry;
+        const steps = Math.max(1, Math.min(30, Math.floor(idealSteps)));
+        state.stepCarry = idealSteps - steps;
+
+        state.tickTimer = window.setTimeout(() => {
+          state.tickTimer = null;
+          if (!state.running || state.drawing) return;
+
+          // El siguiente temporizador se programa cuando Python responda con
+          // el nuevo tablero. Así se evita acumular eventos si el servidor va
+          // más lento que la velocidad elegida.
+          state.pendingTick = true;
+          state.lastTickSentAt = performance.now();
+          emit({ action: "tick", steps });
+        }, wait);
+      }
+
+      function commitEdit() {
+        if (!state.dirty) return;
+        state.dirty = false;
+        emit({ action: "edit", grid: state.board });
+      }
+
+      /* ---------------------------------------------------------------
+       * Entrada de puntero: clic, arrastre y multitáctil básico
+       * --------------------------------------------------------------- */
+
+      function eventToCell(event) {
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) return null;
+        if (!state.cols || !state.rows) return null;
+
+        const col = Math.floor((x / rect.width) * state.cols);
+        const row = Math.floor((y / rect.height) * state.rows);
+        if (row < 0 || row >= state.rows || col < 0 || col >= state.cols) {
+          return null;
+        }
+        return { row, col };
+      }
+
+      function setCell(row, col, alive) {
+        if (!state.board[row]) return false;
+        const previous = state.board[row][col] === 1;
+        if (previous === alive) return false;
+
+        state.board[row][col] = alive ? 1 : 0;
+        state.ages[row][col] = 0;
+        state.dirty = true;
+        return true;
+      }
+
+      function paintLine(from, to, alive) {
+        let x0 = from.col;
+        let y0 = from.row;
+        const x1 = to.col;
+        const y1 = to.row;
+        const dx = Math.abs(x1 - x0);
+        const sx = x0 < x1 ? 1 : -1;
+        const dy = -Math.abs(y1 - y0);
+        const sy = y0 < y1 ? 1 : -1;
+        let error = dx + dy;
+
+        for (;;) {
+          setCell(y0, x0, alive);
+          if (x0 === x1 && y0 === y1) break;
+          const doubled = 2 * error;
+          if (doubled >= dy) {
+            error += dy;
+            x0 += sx;
+          }
+          if (doubled <= dx) {
+            error += dx;
+            y0 += sy;
+          }
+        }
+      }
+
+      function handlePointerDown(event) {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        const cell = eventToCell(event);
+        if (!cell) return;
+
+        event.preventDefault();
+        canvas.setPointerCapture?.(event.pointerId);
+        state.drawing = true;
+        state.hover = cell;
+        state.lastCell = cell;
+        state.paintAlive = state.board[cell.row][cell.col] !== 1;
+        setCell(cell.row, cell.col, state.paintAlive);
+        clearTickTimer();
+        state.needsDraw = true;
+      }
+
+      function handlePointerMove(event) {
+        const cell = eventToCell(event);
+
+        if (!state.drawing) {
+          state.hover = cell;
+          state.needsDraw = true;
+          return;
+        }
+
+        event.preventDefault();
+        if (!cell) return;
+        state.hover = cell;
+
+        if (state.lastCell) {
+          if (cell.row !== state.lastCell.row || cell.col !== state.lastCell.col) {
+            paintLine(state.lastCell, cell, state.paintAlive);
+          }
+        } else {
+          setCell(cell.row, cell.col, state.paintAlive);
+        }
+        state.lastCell = cell;
+        state.needsDraw = true;
+      }
+
+      function finishDrawing(event) {
+        if (!state.drawing) return;
+        if (event && canvas.hasPointerCapture?.(event.pointerId)) {
+          canvas.releasePointerCapture(event.pointerId);
+        }
+        state.drawing = false;
+        state.lastCell = null;
+        if (state.dirty) {
+          commitEdit();
+        } else {
+          scheduleTick();
+        }
+        state.needsDraw = true;
+      }
+
+      function handlePointerLeave() {
+        if (!state.drawing) {
+          state.hover = null;
+          state.needsDraw = true;
+        }
+      }
+
+      canvas.addEventListener("pointerdown", handlePointerDown);
+      canvas.addEventListener("pointermove", handlePointerMove);
+      canvas.addEventListener("pointerup", finishDrawing);
+      canvas.addEventListener("pointercancel", finishDrawing);
+      canvas.addEventListener("pointerleave", handlePointerLeave);
+      canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+      window.addEventListener("blur", () => finishDrawing(null));
+
+      /* ---------------------------------------------------------------
+       * Render del tablero
+       * --------------------------------------------------------------- */
+
+      function drawBoard(time) {
+        if (!state.width || !state.height || !state.cols || !state.rows) {
+          return;
+        }
+
+        const width = state.width;
+        const height = state.height;
+        const cellWidth = state.cellWidth;
+        const cellHeight = state.cellHeight;
+        const palette = state.palette;
+        const pulse = state.running
+          ? 0.93 + 0.07 * Math.sin(time / 360)
+          : 1;
+
+        ctx.clearRect(0, 0, width, height);
+
+        const background = ctx.createLinearGradient(0, 0, width, height);
+        background.addColorStop(0, palette.boardFrom);
+        background.addColorStop(1, palette.boardTo);
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, width, height);
+
+        const atmosphere = ctx.createRadialGradient(
+          width * 0.16,
+          height * 0.04,
+          0,
+          width * 0.16,
+          height * 0.04,
+          width * 0.85
+        );
+        atmosphere.addColorStop(
+          0,
+          rgba(palette.accent, state.running ? 0.075 : 0.045)
+        );
+        atmosphere.addColorStop(1, rgba(palette.accent, 0));
+        ctx.fillStyle = atmosphere;
+        ctx.fillRect(0, 0, width, height);
+
+        // Líneas de la cuadrícula. Las líneas cada cinco celdas son más
+        // visibles y ayudan a orientarse al dibujar.
+        ctx.lineWidth = 1;
+        for (let col = 1; col < state.cols; col += 1) {
+          const isMajor = col % 5 === 0;
+          ctx.strokeStyle = rgba(
+            palette.grid,
+            isMajor ? 0.62 : 0.28
+          );
+          const x = Math.round(col * cellWidth) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, height);
+          ctx.stroke();
+        }
+        for (let row = 1; row < state.rows; row += 1) {
+          const isMajor = row % 5 === 0;
+          ctx.strokeStyle = rgba(
+            palette.grid,
+            isMajor ? 0.62 : 0.28
+          );
+          const y = Math.round(row * cellHeight) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(width, y);
+          ctx.stroke();
+        }
+
+        const style = state.style;
+        const gap =
+          style === "square"
+            ? Math.max(0.8, Math.min(cellWidth, cellHeight) * 0.07)
+            : Math.max(1.1, Math.min(cellWidth, cellHeight) * 0.13);
+        const radius =
+          style === "rounded"
+            ? Math.min(5, Math.min(cellWidth, cellHeight) * 0.3)
+            : style === "square"
+              ? Math.min(1.5, Math.min(cellWidth, cellHeight) * 0.08)
+              : 0;
+
+        const cells = [];
+        for (let row = 0; row < state.rows; row += 1) {
+          for (let col = 0; col < state.cols; col += 1) {
+            if (state.board[row][col] === 1) {
+              cells.push({
+                row,
+                col,
+                age: state.ages[row]?.[col] || 0,
+              });
+            }
+          }
+        }
+
+        const drawCells = cells.length < 1250;
+
+        // Halo suave. Es económico (una forma por célula) y da profundidad.
+        if (drawCells) {
+          for (const cell of cells) {
+            const ageRatio = clamp(cell.age / MAX_AGE, 0, 1);
+            const color = mixColor(
+              palette.cellBirth,
+              palette.cellMature,
+              ageRatio
+            );
+            const inset = gap * 0.5;
+            const halo = Math.max(1.5, Math.min(cellWidth, cellHeight) * 0.11);
+            ctx.fillStyle = rgba(color, (0.06 + (1 - ageRatio) * 0.08) * pulse);
+            drawCellShape(
+              cell.col * cellWidth + inset - halo,
+              cell.row * cellHeight + inset - halo,
+              cellWidth - gap + halo * 2,
+              cellHeight - gap + halo * 2,
+              radius + halo,
+              style
+            );
+            ctx.fill();
+          }
+        }
+
+        // Células vivas.
+        for (const cell of cells) {
+          const ageRatio = clamp(cell.age / MAX_AGE, 0, 1);
+          const color = mixColor(
+            palette.cellBirth,
+            palette.cellMature,
+            ageRatio
+          );
+          const inset = gap * 0.5;
+          const x = cell.col * cellWidth + inset;
+          const y = cell.row * cellHeight + inset;
+          const w = cellWidth - gap;
+          const h = cellHeight - gap;
+
+          ctx.fillStyle = color;
+          ctx.globalAlpha = state.running ? 0.9 + 0.1 * pulse : 1;
+          drawCellShape(x, y, w, h, radius, style);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+
+          // Pequeño brillo interior en las células recién nacidas.
+          if (ageRatio < 0.3 && style !== "dots" && w > 5) {
+            ctx.fillStyle = rgba(palette.cellBirth, 0.24);
+            drawCellShape(
+              x + w * 0.16,
+              y + h * 0.12,
+              w * 0.68,
+              h * 0.34,
+              radius * 0.6,
+              style
+            );
+            ctx.fill();
+          }
+        }
+
+        // Cursor fantasma sobre la celda bajo el puntero.
+        if (state.hover) {
+          const { row, col } = state.hover;
+          const x = col * cellWidth;
+          const y = row * cellHeight;
+          ctx.fillStyle = rgba(palette.accent, state.drawing ? 0.1 : 0.06);
+          ctx.fillRect(x, y, cellWidth, cellHeight);
+          ctx.strokeStyle = rgba(palette.accent, 0.8);
+          ctx.lineWidth = Math.max(1, Math.min(2, cellWidth * 0.1));
+          ctx.strokeRect(
+            x + ctx.lineWidth / 2,
+            y + ctx.lineWidth / 2,
+            cellWidth - ctx.lineWidth,
+            cellHeight - ctx.lineWidth
+          );
+        }
+
+        state.needsDraw = false;
+      }
+
+      function animationLoop(time) {
+        if (state.needsDraw || state.running) {
+          drawBoard(time);
+        }
+        window.requestAnimationFrame(animationLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * Dimensiones responsivas
+       * --------------------------------------------------------------- */
+
+      let lastFrameHeight = -1;
+      let fitScheduled = false;
+
+      function fitBoard() {
+        fitScheduled = false;
+        if (!state.rows || !state.cols) return;
+
+        const available = Math.max(
+          140,
+          document.documentElement.clientWidth || window.innerWidth || 320
+        );
+        const width = Math.floor(Math.min(MAX_WIDTH, available));
+        const height = Math.floor((width * state.rows) / state.cols);
+
+        if (
+          width === state.width &&
+          height === state.height &&
+          canvas.width === Math.round(width * (window.devicePixelRatio || 1))
+        ) {
+          return;
+        }
+
+        state.width = width;
+        state.height = height;
+        state.cellWidth = width / state.cols;
+        state.cellHeight = height / state.rows;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        frame.style.width = `${width}px`;
+        frame.style.height = `${height}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        if (height !== lastFrameHeight) {
+          lastFrameHeight = height;
+          streamlit.setHeight(height);
+        }
+        state.needsDraw = true;
+      }
+
+      function requestFit() {
+        if (fitScheduled) return;
+        fitScheduled = true;
+        window.requestAnimationFrame(fitBoard);
+      }
+
+      window.addEventListener("resize", requestFit);
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(requestFit).observe(document.documentElement);
+      }
+
+      function applyPalette(palette) {
+        const values = {
+          ...DEFAULT_PALETTE,
+          ...(palette && typeof palette === "object" ? palette : {}),
+        };
+        state.palette = values;
+        const root = document.documentElement;
+        root.style.setProperty("--board-from", values.boardFrom);
+        root.style.setProperty("--board-to", values.boardTo);
+        root.style.setProperty("--grid-color", values.grid);
+        root.style.setProperty("--cell-birth", values.cellBirth);
+        root.style.setProperty("--cell-mature", values.cellMature);
+        root.style.setProperty("--accent", values.accent);
+        root.style.setProperty("--border", values.border);
+      }
+
+      /* ---------------------------------------------------------------
+       * Recepción de argumentos desde Streamlit
+       * --------------------------------------------------------------- */
+
+      function handleRender(args) {
+        if (!args || typeof args !== "object") return;
+
+        const receivedAt = performance.now();
+        if (state.pendingTick) {
+          const observed = receivedAt - state.lastTickSentAt;
+          if (observed > 30 && observed < 5000) {
+            state.rttEstimate =
+              state.rttEstimate * 0.7 + observed * 0.3;
+          }
+          state.pendingTick = false;
+        }
+
+        applyPalette(args.palette);
+        state.style = ["rounded", "square", "dots"].includes(args.cellStyle)
+          ? args.cellStyle
+          : "rounded";
+
+        const nextSpeed = clamp(
+          Number(args.speed) || DEFAULT_SPEED,
+          1,
+          60
+        );
+        const nextRunning = Boolean(args.running);
+        if (nextSpeed !== state.speed || nextRunning !== state.running) {
+          state.stepCarry = 0;
+        }
+        state.speed = nextSpeed;
+        state.running = nextRunning;
+
+        const incoming = normalizeGrid(args.grid);
+        if (incoming) {
+          // Si el usuario está dibujando no pisamos sus cambios locales con
+          // un tablero que puede ser anterior.
+          if (!state.drawing) {
+            adoptBoard(incoming, Number(args.generation) || 0);
+            requestFit();
+          }
+        }
+
+        clearTickTimer();
+        if (!state.drawing) scheduleTick();
+        state.needsDraw = true;
+      }
+
+      window.addEventListener("message", (event) => {
+        if (!event.data || event.data.type !== "streamlit:render") return;
+        handleRender(event.data.args);
+      });
+
+      applyPalette(DEFAULT_PALETTE);
+      streamlit.setReady();
+      window.requestAnimationFrame(animationLoop);
+      requestFit();
+    })();
+  </script>
+</body>
+</html>

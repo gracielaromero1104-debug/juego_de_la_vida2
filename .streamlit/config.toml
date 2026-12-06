@@ -1,0 +1,23 @@
+[theme]
+base = "dark"
+primaryColor = "#60F0C0"
+backgroundColor = "#061B16"
+secondaryBackgroundColor = "#0A1E18"
+textColor = "#F2FFF9"
+font = "sans serif"
+
+[server]
+headless = true
+address = "0.0.0.0"
+port = 5000
+fileWatcherType = "poll"
+enableCORS = false
+enableXsrfProtection = false
+enableWebsocketCompression = false
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
