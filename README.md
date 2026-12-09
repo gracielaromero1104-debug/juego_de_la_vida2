@@ -1,13 +1,18 @@
 # Juego de la Vida · Conway
 
-Una reinterpretación visual e interactiva del autómata celular de John Conway.
-El tablero se dibuja con un canvas fluido, pero **todas las reglas de evolución
-se calculan en Python** con Streamlit.
+Este proyecto consiste en el desarrollo de una aplicación interactiva del Juego de la Vida de Conway, un modelo matemático que simula la evolución de células mediante un conjunto de reglas. 
+Anteriormente había realizado este proyecto desde cero. En esta ocasión, volvi a desarrollarlo utilizando Claude como herramienta de apoyo, con el propósito de mejorar su funcionamiento, organizar el código y agregar nuevas características. 
+Fue desarrollado en Visual Studio Code utilizando Python y Streamlit, además de HTML, CSS y JavaScript para la parte visual e interactiva.
 
 ![Vista previa de la aplicación](docs/preview.png)
 
+## Objetivo 
+
+Desarrollar una aplicación interactiva del Juego de la Vida de Conway, utilizando herramientas de programación e inteligencia artificial como apoyo para su elaboración y funcionamiento. 
+
 ## Características
 
+La aplicación cuenta con diferentes herramientas que permiten interactuar con el juego:
 - Tablero de 40 × 40 editable: haz clic para alternar una célula o arrastra para
   pintar de forma continua.
 - Controles de **Iniciar**, **Pausar**, **Paso**, **Limpiar** y **Aleatorio**.
@@ -22,66 +27,68 @@ se calculan en Python** con Streamlit.
 - Sin dependencias de frontend ni proceso de compilación: el tablero es un
   componente personalizado de Streamlit con HTML, CSS y JavaScript nativos.
 
-## Inicio rápido
+## Funcionamiento del programa
 
-### Localmente
+ Funciona mediante una cuadrícula formada por células que pueden encontrarse en dos estados: vivas o muertas.
+ La simulación se basa en cuatro reglas principales:
+ 1. Una célula viva con menos de dos células vecinas vivas muere por aislamiento.
+ 2. Una célula viva con dos o tres vecinas vivas continúa viva.
+ 3. Una célula viva con más de tres vecinas vivas muere por sobrepoblación.
+ 4. Una célula muerta con exactamente tres vecinas vivas se convierte en una célula viva.
+ Estas reglas se aplican en cada generación, tomando en cuenta las ocho posiciones que rodean a cada célula.
 
-Requiere Python 3.10 o superior (se recomienda 3.11).
+ El programa permite modificar manualmente el tablero, seleccionar patrones o generar células aleatoriamente. Al iniciar la simulación, las reglas se aplican automáticamente y se puede observar cómo cambia la población de células con el paso del tiempo.
 
-```powershell
-py -m venv .venv
+## Instalación y Ejecución 
+Para ejecutar el proyecto de manera local es necesario contar con Python 3.10 o una versión superior.
+
+### Descargar el proyecto
+Descargar el repositorio desde GitHub o clonarlo utilizando el siguiente comando:
+
+git clone URL_DEL_REPOSITORIO
+
+### Abrir el proyecto
+Abrir la carpeta descargada desde Visual Studio Code.
+
+### Crear un entorno virtual 
+python -m venv .venv
+
+### Activar el entorno virtual 
+En Windows:
 .venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
+
+### Instalar dependencias 
 pip install -r requirements.txt
+
+El archivo requirements.txt contiene la dependencia principal del proyecto:
+
+streamlit>=1.50,<2.0.0
+
+### Ejecutar la aplicación 
 streamlit run app.py
-```
 
-En macOS o Linux:
+Al ejecutar el comando, Streamlit iniciará el servidor. Abrir la siguiente dirección en el navegador para utilizar la aplicación:
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-streamlit run app.py
-```
+http://localhost:5000
 
-Abre **http://localhost:5000**. El puerto y la dirección están definidos en
-`.streamlit/config.toml`.
+Nota: El proyecto utiliza una configuración personalizada de Streamlit, establecida en el archivo .streamlit/config.toml, donde se define el puerto 5000.
 
-### Replit
+## ¿Cómo utilizar la aplicación?
+Una vez iniciada la aplicación, se mostrará el tablero principal con las células y los controles disponibles.
 
-1. Importa el repositorio en Replit (**Create Repl → Import from GitHub**) o
-   sube el proyecto como un Repl de Python.
-2. Replit instala `requirements.txt`. Si hace falta, ejecuta en la Shell:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Pulsa **Run**. El archivo `.replit` inicia Streamlit en `0.0.0.0:5000` y
-   redirige el puerto local `5000` al puerto público `80`.
-4. Si la vista previa no aparece, revisa que la app esté escuchando en el puerto
-   5000 y que la sección `[[ports]]` de `.replit` siga presente.
+Para utilizarlo se pueden realizar las siguientes acciones:
 
-> La configuración deja `enableCORS` y `enableXsrfProtection` desactivados para
-> evitar problemas con el proxy de Replit. Este proyecto no maneja datos
-> sensibles ni autenticación.
-
-## Cómo jugar
-
-| Acción | Resultado |
-| --- | --- |
-| Clic o arrastre sobre el tablero | Alterna células vivas y muertas |
-| **Iniciar** | Comienza la evolución automática |
-| **Pausar** | Detiene el reloj sin borrar el estado |
-| **Paso** | Avanza exactamente una generación |
-| **Limpiar** | Vacía el tablero y reinicia el contador |
-| **Aleatorio** | Genera una población aleatoria al 24 % |
-| **Cargar figura** | Coloca el patrón seleccionado en el centro |
-
-Consejo: pulsa **Pausar**, dibuja un patrón y luego usa **Paso** para observar
-cómo cambia célula por célula.
+1. Seleccionar las células directamente en el tablero mediante clic o arrastrando el cursor.
+2. Presionar Iniciar para comenzar la simulación.
+3. Utilizar Pausar para detener temporalmente la evolución.
+4. Presionar Paso para avanzar una generación a la vez.
+5. Utilizar Limpiar para borrar todas las células del tablero.
+6. Seleccionar Aleatorio para generar una nueva distribución de células.
+7. Elegir alguno de los patrones disponibles para observar su comportamiento.
+8. Modificar la velocidad y la apariencia visual de la simulación.
 
 ## Patrones incluidos
+El programa cuenta con 16 patrones predeterminados
 
 | Categoría | Figuras |
 | --- | --- |
@@ -112,27 +119,6 @@ cómo cambia célula por célula.
 ├── requirements.txt
 └── README.md
 ```
-
-### Arquitectura en dos capas
-
-1. **Python** es la fuente de verdad del juego. `Board` es inmutable y aplica
-   las reglas de Conway; los patrones se definen como arte ASCII en
-   `patterns.py`.
-2. **El canvas** sólo dibuja y edita la matriz. Mientras el juego está activo,
-   envía señales de reloj al componente de Streamlit; Python calcula la
-   siguiente generación y la devuelve al navegador. El componente agrupa
-   generaciones cuando la velocidad supera la latencia de la conexión.
-
-## Pruebas
-
-El proyecto usa `unittest` de la biblioteca estándar, sin dependencias extra:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-Las pruebas cubren estabilidad, osciladores, desplazamiento del planeador y la
-nave ligera, bordes toroidales, validación de tableros y el catálogo de patrones.
 
 ## Publicar en GitHub
 
@@ -169,9 +155,3 @@ git push -u origin main
 
 Crea el repositorio remoto **vacío** (sin README ni licencia) para evitar
 conflictos en el primer `push`.
-
-## Referencias
-
-- [Replit · Project configuration](https://docs.replit.com/features/project-setup/configuration)
-- [Replit · Ports](https://docs.replit.com/features/project-setup/ports)
-- [Conway's Game of Life · LifeWiki](https://conwaylife.com/wiki/Conway%27s_Game_of_Life)
