@@ -70,13 +70,18 @@ El archivo requirements.txt contiene la dependencia principal del proyecto:
 streamlit>=1.50,<2.0.0
 
 ### Ejecutar la aplicación 
+Para ejecutar el proyecto de manera local, abre la terminal en la carpeta principal del proyecto y ejecuta el siguiente comando:
+
 streamlit run app.py
 
-Al ejecutar el comando, Streamlit iniciará el servidor. Abrir la siguiente dirección en el navegador para utilizar la aplicación:
+Al ejecutar el comando, Streamlit iniciará el servidor y mostrará una dirección local en la terminal. Abre esa dirección en tu navegador para utilizar la aplicación.
 
-http://localhost:5000
+Generalmente, la dirección local es:
 
-Nota: El proyecto utiliza una configuración personalizada de Streamlit, establecida en el archivo .streamlit/config.toml, donde se define el puerto 5000.
+http://localhost:8501
+
+
+Nota: El proyecto utiliza una configuración personalizada de Streamlit, establecida en el archivo .streamlit/config.toml. El puerto de ejecución puede ser asignado automáticamente por Streamlit, dependiendo del entorno en el que se ejecute la aplicación.
 
 ## ¿Cómo utilizar la aplicación?
 Una vez iniciada la aplicación, se mostrará el tablero principal con las células y los controles disponibles.
