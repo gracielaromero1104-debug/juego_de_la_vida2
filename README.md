@@ -1,7 +1,9 @@
 # Juego de la Vida · Conway
 
 Este proyecto consiste en el desarrollo de una aplicación interactiva del Juego de la Vida de Conway, un modelo matemático que simula la evolución de células mediante un conjunto de reglas. 
+
 Anteriormente había realizado este proyecto desde cero. En esta ocasión, volvi a desarrollarlo utilizando Claude como herramienta de apoyo, con el propósito de mejorar su funcionamiento, organizar el código y agregar nuevas características. 
+
 Fue desarrollado en Visual Studio Code utilizando Python y Streamlit, además de HTML, CSS y JavaScript para la parte visual e interactiva.
 
 ![Vista previa de la aplicación](docs/preview.png)
@@ -30,11 +32,14 @@ La aplicación cuenta con diferentes herramientas que permiten interactuar con e
 ## Funcionamiento del programa
 
  Funciona mediante una cuadrícula formada por células que pueden encontrarse en dos estados: vivas o muertas.
+
  La simulación se basa en cuatro reglas principales:
+
  1. Una célula viva con menos de dos células vecinas vivas muere por aislamiento.
  2. Una célula viva con dos o tres vecinas vivas continúa viva.
  3. Una célula viva con más de tres vecinas vivas muere por sobrepoblación.
  4. Una célula muerta con exactamente tres vecinas vivas se convierte en una célula viva.
+
  Estas reglas se aplican en cada generación, tomando en cuenta las ocho posiciones que rodean a cada célula.
 
  El programa permite modificar manualmente el tablero, seleccionar patrones o generar células aleatoriamente. Al iniciar la simulación, las reglas se aplican automáticamente y se puede observar cómo cambia la población de células con el paso del tiempo.
@@ -120,38 +125,18 @@ El programa cuenta con 16 patrones predeterminados
 └── README.md
 ```
 
-## Publicar en GitHub
+## Descripción de los archivos principales
+- **app.py:** archivo principal desde donde se inicia y organiza la aplicación.
+- **board.py:** contiene la lógica del tablero y las reglas del Juego de la Vida.
+- **patterns.py:** contiene las figuras y patrones que se pueden utilizar.
+- **state.py:** administra el estado del juego y las acciones del usuario.
+- **component.py:** conecta el tablero interactivo con Streamlit.
+- **themes.py:** contiene las opciones de colores y estilos visuales.
+- **ui.py:** organiza los elementos de la interfaz.
+- **index.html:** contiene el tablero interactivo y sus elementos visuales.
+- **tests:** carpeta donde se encuentran las pruebas del funcionamiento del programa.
+- **docs:** contiene los recursos gráficos utilizados en la documentación.
+- **config.toml:** almacena la configuración de Streamlit.
+- **requirements.txt:** contiene las dependencias necesarias para ejecutar el proyecto.
+- **README.md:** contiene la documentación e instrucciones del proyecto.
 
-El proyecto está preparado para un historial de commits limpio. Si partes de
-una carpeta sin Git:
-
-```bash
-git init
-git branch -M main
-
-# 1. Configuración del proyecto
-git add .gitignore requirements.txt .streamlit/config.toml .replit
-git commit -m "chore: configura el proyecto para Streamlit y Replit"
-
-# 2. Motor y patrones
-git add juego_vida/__init__.py juego_vida/board.py juego_vida/patterns.py tests/
-git commit -m "feat: agrega el motor de Conway y los patrones clásicos"
-
-# 3. Tablero y presentación
-git add juego_vida/themes.py juego_vida/component.py juego_vida/ui.py frontend/
-git commit -m "feat: agrega el tablero interactivo y la interfaz visual"
-
-# 4. Integración de la app
-git add juego_vida/state.py app.py
-git commit -m "feat: integra controles, estado y simulación en Streamlit"
-
-# 5. Documentación
-git add README.md docs/preview.png
-git commit -m "docs: documenta uso, arquitectura y despliegue"
-
-git remote add origin https://github.com/TU-USUARIO/juego-de-la-vida.git
-git push -u origin main
-```
-
-Crea el repositorio remoto **vacío** (sin README ni licencia) para evitar
-conflictos en el primer `push`.
