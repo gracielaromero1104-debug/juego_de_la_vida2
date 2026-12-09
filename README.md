@@ -140,3 +140,7 @@ El programa cuenta con 16 patrones predeterminados
 - **requirements.txt:** contiene las dependencias necesarias para ejecutar el proyecto.
 - **README.md:** contiene la documentación e instrucciones del proyecto.
 
+## Aplicación en línea
+El proyecto se encuentra disponible en Streamlit Community Cloud. Puedes acceder a la aplicación desde el siguiente enlace:
+
+https://juegodelavida2git-3jdfwqzycpjrk9fguenhuw.streamlit.app/ 
